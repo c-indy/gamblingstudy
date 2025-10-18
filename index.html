@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Study Reward Gamble</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 700px; margin: auto; }
+    h1 { color: #5A67D8; }
+    input, button, select, textarea { margin-top: 10px; width: 100%; padding: 10px; font-size: 16px; }
+    .log, .rewards, .chart { margin-top: 20px; }
+    .reward { font-weight: bold; color: green; }
+    .fail { color: gray; }
+    .progress-container {
+      background: #eee;
+      border-radius: 10px;
+      overflow: hidden;
+      height: 20px;
+      margin-top: 10px;
+    }
+    .progress-bar {
+      height: 100%;
+      background: #48BB78;
+      width: 0%;
+      transition: width 0.4s ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎓 Study Gambling Reward App</h1>
+
+  <label for="activityType">Select Activity:</label>
+  <select id="activityType">
+    <option value="study">Study</option>
+    <option value="gym">Gym</option>
+    <option value="meditation">Meditation</option>
+    <option value="volunteering">Volunteering</option>
+    <option value="work">Work</option>
+  </select>
+
+  <label for="studyHours">Enter Hours:</label>
+  <input type="number" id="studyHours" min="0" step="0.1">
+  <div class="progress-container">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <button onclick="logStudy()">Log Activity</button>
+
+  <div id="result" class="log"></div>
+
+  <div class="rewards">
+    <h2>🎁 Reward Bank (Editable)</h2>
+    <textarea id="rewardBank" rows="5">Shopping
+Eating out
+Boba
+Açai bowl
+Date with friends
+Orchestra
+Skiing
+Movie theatre
+Mall</textarea>
+  </div>
+
+  <div class="log">
+    <h2>📜 Activity Log</h2>
+    <ul id="studyLog"></ul>
+  </div>
+
+  <div class="chart">
+    <h2>📈 Weekly Activity Stats</h2>
+    <canvas id="studyChart" height="200"></canvas>
+  </div>
+
+  <script>
+    const weights = {
+      study: 1.0,
+      gym: 0.3,
+      meditation: 0.2,
+      volunteering: 0.4,
+      work: 0.5
+    };
+
+    const studyLog = loadStudyLog();
+    renderStudyLog();
+    renderChart();
+
+    function getRandomReward(rewards) {
+      const index = Math.floor(Math.random() * rewards.length);
+      return rewards[index];
+    }
+
+    function getChance(weightedHours) {
+      if (weightedHours >= 6) return 0.5;
+      if (weightedHours >= 3) return 0.25;
+      if (weightedHours >= 1) return 0.1;
+      return 0;
+    }
+
+    function logStudy() {
+      const hoursInput = document.getElementById("studyHours");
+      const activityType = document.getElementById("activityType").value;
+      const rewardText = document.getElementById("rewardBank").value;
+      const resultDiv = document.getElementById("result");
+      const progressBar = document.getElementById("progressBar");
+
+      const rawHours = parseFloat(hoursInput.value);
+      if (isNaN(rawHours) || rawHours <= 0) {
+        alert("Please enter valid hours.");
+        return;
+      }
+
+      const weight = weights[activityType];
+      const weightedHours = rawHours * weight;
+      const percent = Math.min(100, (weightedHours / 8) * 100);
+      progressBar.style.width = percent + "%";
+
+      const rewards = rewardText.split("\n").map(r => r.trim()).filter(r => r);
+      const chance = getChance(weightedHours);
+      const gotReward = Math.random() < chance;
+      const reward = gotReward ? getRandomReward(rewards) : null;
+
+      const today = new Date().toLocaleDateString();
+      const entry = { date: today, hours: rawHours, type: activityType, reward };
+      studyLog.push(entry);
+      saveStudyLog();
+
+      resultDiv.innerHTML = gotReward
+        ? `<p class="reward">🎉 You earned a reward: <strong>${reward}</strong>!</p>`
+        : `<p class="fail">😓 No reward this time. Keep going!</p>`;
+
+      renderStudyLog();
+      renderChart();
+      hoursInput.value = '';
+    }
+
+    function renderStudyLog() {
+      const logUl = document.getElementById("studyLog");
+      logUl.innerHTML = '';
+      studyLog.forEach(entry => {
+        const li = document.createElement("li");
+        const label = `${entry.date}: ${capitalize(entry.type)} for ${entry.hours} hrs - ${entry.reward ? 'Reward: ' + entry.reward : 'No reward'}`;
+        li.textContent = label;
+        logUl.appendChild(li);
+      });
+    }
+
+    function capitalize(str) {
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function saveStudyLog() {
+      localStorage.setItem('studyLog', JSON.stringify(studyLog));
+    }
+
+    function loadStudyLog() {
+      const saved = localStorage.getItem('studyLog');
+      return saved ? JSON.parse(saved) : [];
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById('studyChart').getContext('2d');
+
+      const now = new Date();
+      const labels = [];
+      const data = [];
+
+      for (let i = 6; i >= 0; i--) {
+        const date = new Date(now);
+        date.setDate(now.getDate() - i);
+        const label = date.toLocaleDateString();
+        labels.push(label);
+
+        const total = studyLog
+          .filter(entry => entry.date === label)
+          .reduce((sum, e) => sum + e.hours * weights[e.type], 0);
+        data.push(total);
+      }
+
+      if (window.studyChart) {
+        window.studyChart.data.labels = labels;
+        window.studyChart.data.datasets[0].data = data;
+        window.studyChart.update();
+      } else {
+        window.studyChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'Weighted Productivity Hours',
+              data: data,
+              backgroundColor: '#63B3ED'
+            }]
+          },
+          options: {
+            scales: {
+              y: {
+                beginAtZero: true,
+                suggestedMax: 8
+              }
+            }
+          }
+        });
+      }
+    }
+  </script>
+</body>
+</html>
